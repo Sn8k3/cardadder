@@ -1,10 +1,29 @@
 const BUCKET = 'card-images';
-const sb = supabase.createClient(window.CONFIG.SUPABASE_URL, window.CONFIG.SUPABASE_ANON_KEY);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const ext = f => (f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
 
 function say(text, bad) { const m = $('#msg'); m.textContent = text; m.className = bad ? 'bad' : 'ok'; }
+
+// Parallel rows. Wired first so the button works even if the Supabase setup below fails.
+function addParallelRow() {
+  const row = document.createElement('div');
+  row.className = 'prow';
+  row.innerHTML = `<label>Parallel name<input class="pname" required placeholder="Silver Prizm"></label>
+    <label>Front photo<input class="pfile" type="file" accept="image/*" required></label>
+    <button type="button" class="ghost">Remove</button>`;
+  row.querySelector('button').addEventListener('click', () => row.remove());
+  $('#parallels').append(row);
+}
+$('#addParallel').addEventListener('click', addParallelRow);
+
+// Supabase setup
+let sb = null;
+try {
+  sb = supabase.createClient(window.CONFIG.SUPABASE_URL, window.CONFIG.SUPABASE_ANON_KEY);
+} catch (err) {
+  say('Cannot connect to Supabase. Check that config.js has your project URL and anon key, and that you are online.', true);
+}
 
 async function upload(path, file) {
   const { error } = await sb.storage.from(BUCKET).upload(path, file, { upsert: true, contentType: file.type });
@@ -18,18 +37,8 @@ async function removeCard(id) {
   return sb.from('cards').delete().eq('id', id);   // parallels are deleted with it
 }
 
-function addParallelRow() {
-  const row = document.createElement('div');
-  row.className = 'prow';
-  row.innerHTML = `<label>Parallel name<input class="pname" required placeholder="Silver Prizm"></label>
-    <label>Front photo<input class="pfile" type="file" accept="image/*" required></label>
-    <button type="button" class="ghost">Remove</button>`;
-  row.querySelector('button').onclick = () => row.remove();
-  $('#parallels').append(row);
-}
-$('#addParallel').onclick = addParallelRow;
-
 async function refresh() {
+  if (!sb) return;
   const { data, error } = await sb.from('cards')
     .select('id, player, year, card_number, set_name, subset, manufacturer, front_image_url, parallels(name)')
     .order('id', { ascending: false });
@@ -46,7 +55,8 @@ async function refresh() {
 
 $('#cardForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const btn = $('#saveBtn'); btn.disabled = true; say('Saving card and uploading photos...');
+  if (!sb) return say('Supabase is not connected. Check config.js.', true);
+  const form = e.target, btn = $('#saveBtn'); btn.disabled = true; say('Saving card and uploading photos...');
   let id = null;
   try {
     const ins = await sb.from('cards').insert({
@@ -71,7 +81,7 @@ $('#cardForm').addEventListener('submit', async e => {
     }
     if (parallels.length) { const p = await sb.from('parallels').insert(parallels); if (p.error) throw p.error; }
 
-    e.target.reset(); $('#parallels').innerHTML = '';
+    form.reset(); $('#parallels').innerHTML = '';
     say('Card added.'); refresh();
   } catch (err) {
     if (id) await removeCard(id);   // roll back so nothing half-saved is left behind
@@ -80,7 +90,7 @@ $('#cardForm').addEventListener('submit', async e => {
 });
 
 document.addEventListener('click', async e => {
-  const id = e.target.dataset.del; if (!id) return;
+  const id = e.target.dataset.del; if (!id || !sb) return;
   if (!confirm('Delete this card, its parallels, and its photos?')) return;
   const { error } = await removeCard(Number(id));
   error ? say(error.message, true) : (say('Deleted.'), refresh());

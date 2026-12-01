@@ -1,50 +1,88 @@
+const BUCKET = 'card-images';
 const sb = supabase.createClient(window.CONFIG.SUPABASE_URL, window.CONFIG.SUPABASE_ANON_KEY);
 const $ = s => document.querySelector(s);
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const ext = f => (f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
 
 function say(text, bad) { const m = $('#msg'); m.textContent = text; m.className = bad ? 'bad' : 'ok'; }
 
-async function refresh() {
-  const cards = await sb.from('cards').select('id, player, year, set_name, sport').order('id', { ascending: false });
-  if (cards.error) return say(cards.error.message, true);
-  $('#cardSelect').innerHTML = cards.data.map(c => `<option value="${c.id}">${esc(c.player)} - ${c.year} ${esc(c.set_name)}</option>`).join('');
-  $('#cardsTable').innerHTML = '<tr><th>Player</th><th>Year</th><th>Set</th><th>Sport</th><th></th></tr>' +
-    cards.data.map(c => `<tr><td>${esc(c.player)}</td><td>${c.year}</td><td>${esc(c.set_name)}</td><td>${c.sport}</td>
-      <td><button class="del" data-del="cards:${c.id}">Delete</button></td></tr>`).join('');
+async function upload(path, file) {
+  const { error } = await sb.storage.from(BUCKET).upload(path, file, { upsert: true, contentType: file.type });
+  if (error) throw error;
+  return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+}
 
-  const ls = await sb.from('listings').select('id, condition, price, qty, cards(player, year), sellers(name)')
-    .order('created_at', { ascending: false }).limit(25);
-  if (ls.error) return say(ls.error.message, true);
-  $('#listingsTable').innerHTML = '<tr><th>Card</th><th>Seller</th><th>Condition</th><th>Price</th><th>Qty</th><th></th></tr>' +
-    ls.data.map(l => `<tr><td>${esc(l.cards.player)} ${l.cards.year}</td><td>${esc(l.sellers.name)}</td><td>${esc(l.condition)}</td>
-      <td>$${Number(l.price).toFixed(2)}</td><td>${l.qty}</td><td><button class="del" data-del="listings:${l.id}">Delete</button></td></tr>`).join('');
+async function removeCard(id) {
+  const { data: files } = await sb.storage.from(BUCKET).list(String(id));
+  if (files && files.length) await sb.storage.from(BUCKET).remove(files.map(f => `${id}/${f.name}`));
+  return sb.from('cards').delete().eq('id', id);   // parallels are deleted with it
+}
+
+function addParallelRow() {
+  const row = document.createElement('div');
+  row.className = 'prow';
+  row.innerHTML = `<label>Parallel name<input class="pname" required placeholder="Silver Prizm"></label>
+    <label>Front photo<input class="pfile" type="file" accept="image/*" required></label>
+    <button type="button" class="ghost">Remove</button>`;
+  row.querySelector('button').onclick = () => row.remove();
+  $('#parallels').append(row);
+}
+$('#addParallel').onclick = addParallelRow;
+
+async function refresh() {
+  const { data, error } = await sb.from('cards')
+    .select('id, player, year, card_number, set_name, subset, manufacturer, front_image_url, parallels(name)')
+    .order('id', { ascending: false });
+  if (error) return say(error.message, true);
+  $('#cardsTable').innerHTML = '<tr><th></th><th>Name</th><th>Year</th><th>#</th><th>Set / subset</th><th>Manufacturer</th><th>Parallels</th><th></th></tr>' +
+    (data.length ? data.map(c => `<tr>
+      <td>${c.front_image_url ? `<img src="${esc(c.front_image_url)}" alt="">` : ''}</td>
+      <td>${esc(c.player)}</td><td>${c.year}</td><td>${esc(c.card_number)}</td>
+      <td>${esc(c.set_name)}${c.subset ? ' / ' + esc(c.subset) : ''}</td><td>${esc(c.manufacturer)}</td>
+      <td>${c.parallels.length}</td>
+      <td><button class="del" data-del="${c.id}">Delete</button></td></tr>`).join('')
+      : '<tr><td colspan="8">No cards yet. Add your first one above.</td></tr>');
 }
 
 $('#cardForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const { error } = await sb.from('cards').insert({
-    player: $('#player').value.trim(), year: Number($('#year').value),
-    set_name: $('#setName').value.trim(), sport: $('#sport').value });
-  if (error) return say(error.message, true);
-  e.target.reset(); say('Card added.'); refresh();
-});
+  const btn = $('#saveBtn'); btn.disabled = true; say('Saving card and uploading photos...');
+  let id = null;
+  try {
+    const ins = await sb.from('cards').insert({
+      player: $('#name').value.trim(), year: Number($('#year').value), card_number: $('#number').value.trim(),
+      set_name: $('#setName').value.trim(), subset: $('#subset').value.trim() || null,
+      manufacturer: $('#manufacturer').value.trim(), notes: $('#notes').value.trim() || null,
+      sport: $('#sport').value }).select('id').single();
+    if (ins.error) throw ins.error;
+    id = ins.data.id;
 
-$('#listingForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  const seller = await sb.from('sellers').upsert({ name: $('#seller').value.trim() }, { onConflict: 'name' }).select().single();
-  if (seller.error) return say(seller.error.message, true);
-  const { error } = await sb.from('listings').insert({
-    card_id: Number($('#cardSelect').value), seller_id: seller.data.id, condition: $('#condition').value.trim(),
-    price: Number($('#price').value), qty: Number($('#qty').value) });
-  if (error) return say(error.message, true);
-  say('Listing added.'); refresh();
+    const front = $('#front').files[0], back = $('#back').files[0];
+    const front_image_url = await upload(`${id}/front.${ext(front)}`, front);
+    const back_image_url = await upload(`${id}/back.${ext(back)}`, back);
+    const up = await sb.from('cards').update({ front_image_url, back_image_url }).eq('id', id);
+    if (up.error) throw up.error;
+
+    const rows = [...document.querySelectorAll('.prow')], parallels = [];
+    for (const [i, row] of rows.entries()) {
+      const file = row.querySelector('.pfile').files[0];
+      parallels.push({ card_id: id, name: row.querySelector('.pname').value.trim(),
+        front_image_url: await upload(`${id}/parallel-${i + 1}.${ext(file)}`, file) });
+    }
+    if (parallels.length) { const p = await sb.from('parallels').insert(parallels); if (p.error) throw p.error; }
+
+    e.target.reset(); $('#parallels').innerHTML = '';
+    say('Card added.'); refresh();
+  } catch (err) {
+    if (id) await removeCard(id);   // roll back so nothing half-saved is left behind
+    say('Could not save the card: ' + (err.message || err), true);
+  } finally { btn.disabled = false; }
 });
 
 document.addEventListener('click', async e => {
-  const d = e.target.dataset.del; if (!d) return;
-  const [table, id] = d.split(':');
-  if (!confirm(`Delete this ${table.slice(0, -1)}?${table === 'cards' ? ' Its listings are deleted too.' : ''}`)) return;
-  const { error } = await sb.from(table).delete().eq('id', Number(id));
+  const id = e.target.dataset.del; if (!id) return;
+  if (!confirm('Delete this card, its parallels, and its photos?')) return;
+  const { error } = await removeCard(Number(id));
   error ? say(error.message, true) : (say('Deleted.'), refresh());
 });
 

@@ -9,21 +9,37 @@ function say(text, bad) { const m = $('#msg'); m.textContent = text; m.className
 function addParallelRow() {
   const row = document.createElement('div');
   row.className = 'prow';
-  row.innerHTML = `<label>Parallel name<input class="pname" required placeholder="Silver Prizm"></label>
+  row.innerHTML = `<label>Parallel<input class="pname" required placeholder="Silver Prizm"></label>
     <label>Front photo<input class="pfile" type="file" accept="image/*" required></label>
+    <label>Autographed
+      <select class="pauto"><option value="no">No</option><option value="yes">Yes</option></select></label>
+    <label>Serial numbered
+      <select class="pserial"><option value="none">None</option><option value="num">Numbered to</option></select></label>
+    <label class="pnumwrap">Numbered to (print run)
+      <input class="pnum" type="number" min="1" step="1" placeholder="e.g. 99" disabled></label>
     <button type="button" class="ghost">Remove</button>`;
+  const serial = row.querySelector('.pserial'), num = row.querySelector('.pnum');
+  serial.addEventListener('change', () => {
+    const on = serial.value === 'num';
+    num.disabled = !on; num.required = on; if (!on) num.value = '';
+  });
   row.querySelector('button').addEventListener('click', () => row.remove());
   $('#parallels').append(row);
 }
 $('#addParallel').addEventListener('click', addParallelRow);
 
 // Supabase setup
+const friendly = err => /failed to fetch|networkerror|load failed/i.test(err.message || String(err))
+  ? "Can't reach Supabase. Check SUPABASE_URL in config.js, that your project isn't paused, and that an ad blocker isn't blocking it."
+  : (err.message || String(err));
 let sb = null;
 try {
-  sb = supabase.createClient(window.CONFIG.SUPABASE_URL, window.CONFIG.SUPABASE_ANON_KEY);
-} catch (err) {
-  say('Cannot connect to Supabase. Check that config.js has your project URL and anon key, and that you are online.', true);
-}
+  if (typeof supabase === 'undefined') throw new Error('The Supabase library did not load. Check your internet connection or ad blocker.');
+  const cfg = window.CONFIG;
+  if (!cfg || /YOUR_/.test(cfg.SUPABASE_URL + cfg.SUPABASE_ANON_KEY))
+    throw new Error('config.js still has the YOUR_... placeholders. Paste in your real Supabase project URL and anon key.');
+  sb = supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+} catch (err) { say(err.message, true); }
 
 async function upload(path, file) {
   const { error } = await sb.storage.from(BUCKET).upload(path, file, { upsert: true, contentType: file.type });
@@ -42,7 +58,7 @@ async function refresh() {
   const { data, error } = await sb.from('cards')
     .select('id, player, year, card_number, set_name, subset, manufacturer, front_image_url, parallels(name)')
     .order('id', { ascending: false });
-  if (error) return say(error.message, true);
+  if (error) return say(friendly(error), true);
   $('#cardsTable').innerHTML = '<tr><th></th><th>Name</th><th>Year</th><th>#</th><th>Set / subset</th><th>Manufacturer</th><th>Parallels</th><th></th></tr>' +
     (data.length ? data.map(c => `<tr>
       <td>${c.front_image_url ? `<img src="${esc(c.front_image_url)}" alt="">` : ''}</td>
@@ -76,7 +92,10 @@ $('#cardForm').addEventListener('submit', async e => {
     const rows = [...document.querySelectorAll('.prow')], parallels = [];
     for (const [i, row] of rows.entries()) {
       const file = row.querySelector('.pfile').files[0];
+      const serialOn = row.querySelector('.pserial').value === 'num';
       parallels.push({ card_id: id, name: row.querySelector('.pname').value.trim(),
+        autographed: row.querySelector('.pauto').value === 'yes',
+        serial_numbered_to: serialOn ? Number(row.querySelector('.pnum').value) : null,
         front_image_url: await upload(`${id}/parallel-${i + 1}.${ext(file)}`, file) });
     }
     if (parallels.length) { const p = await sb.from('parallels').insert(parallels); if (p.error) throw p.error; }
@@ -85,7 +104,7 @@ $('#cardForm').addEventListener('submit', async e => {
     say('Card added.'); refresh();
   } catch (err) {
     if (id) await removeCard(id);   // roll back so nothing half-saved is left behind
-    say('Could not save the card: ' + (err.message || err), true);
+    say('Could not save the card: ' + friendly(err), true);
   } finally { btn.disabled = false; }
 });
 
@@ -93,7 +112,7 @@ document.addEventListener('click', async e => {
   const id = e.target.dataset.del; if (!id || !sb) return;
   if (!confirm('Delete this card, its parallels, and its photos?')) return;
   const { error } = await removeCard(Number(id));
-  error ? say(error.message, true) : (say('Deleted.'), refresh());
+  error ? say(friendly(error), true) : (say('Deleted.'), refresh());
 });
 
 refresh();

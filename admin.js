@@ -32,14 +32,19 @@ $('#addParallel').addEventListener('click', addParallelRow);
 const friendly = err => /failed to fetch|networkerror|load failed/i.test(err.message || String(err))
   ? "Can't reach Supabase. Check SUPABASE_URL in config.js, that your project isn't paused, and that an ad blocker isn't blocking it."
   : (err.message || String(err));
-let sb = null;
+let sb = null, setupError = '';
 try {
   if (typeof supabase === 'undefined') throw new Error('The Supabase library did not load. Check your internet connection or ad blocker.');
   const cfg = window.CONFIG;
-  if (!cfg || /YOUR_/.test(cfg.SUPABASE_URL + cfg.SUPABASE_ANON_KEY))
-    throw new Error('config.js still has the YOUR_... placeholders. Paste in your real Supabase project URL and anon key.');
-  sb = supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
-} catch (err) { say(err.message, true); }
+  if (!cfg) throw new Error('config.js did not load or has a typo (check the quotes and commas). Make sure it is in the same folder as index.html.');
+  if (!cfg.SUPABASE_URL || /YOUR_/.test(cfg.SUPABASE_URL))
+    throw new Error('SUPABASE_URL in config.js is still the placeholder. Paste your Project URL (like https://abcdxyz.supabase.co).');
+  if (!/^https:\/\/[^\s/]+\.supabase\.co\/?$/.test(cfg.SUPABASE_URL.trim()))
+    throw new Error('SUPABASE_URL should look like https://abcdxyz.supabase.co with nothing after .co. Yours is: ' + cfg.SUPABASE_URL);
+  if (!cfg.SUPABASE_ANON_KEY || /YOUR_/.test(cfg.SUPABASE_ANON_KEY))
+    throw new Error('SUPABASE_ANON_KEY in config.js is still the placeholder. Paste your publishable (or anon) key.');
+  sb = supabase.createClient(cfg.SUPABASE_URL.trim(), cfg.SUPABASE_ANON_KEY.trim());
+} catch (err) { setupError = err.message; say(setupError, true); }
 
 async function upload(path, file) {
   const { error } = await sb.storage.from(BUCKET).upload(path, file, { upsert: true, contentType: file.type });
@@ -71,7 +76,7 @@ async function refresh() {
 
 $('#cardForm').addEventListener('submit', async e => {
   e.preventDefault();
-  if (!sb) return say('Supabase is not connected. Check config.js.', true);
+  if (!sb) return say(setupError || 'Supabase is not connected. Check config.js.', true);
   const form = e.target, btn = $('#saveBtn'); btn.disabled = true; say('Saving card and uploading photos...');
   let id = null;
   try {

@@ -27,6 +27,17 @@
     table { width:100%; border-collapse:collapse; font-size:.92rem; }
     th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:middle; }
     td img { width:44px; height:62px; object-fit:cover; border-radius:3px; }
+    [hidden] { display:none !important; }
+    button.small { padding:4px 10px; font-size:.85rem; }
+    .acts { white-space:nowrap; }
+    .nophoto[aria-pressed="true"] { background:var(--green); color:#fff; border-color:var(--green); }
+    .cur { display:flex; gap:8px; align-items:center; font-size:.8rem; font-weight:400; }
+    .cur img { width:36px; height:50px; object-fit:cover; border-radius:3px; }
+    tr.detail > td { background:var(--bg); padding:14px; }
+    .pcards { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:10px; }
+    .pc { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:8px; display:grid; gap:4px; font-size:.85rem; align-content:start; }
+    td .pc img, .pc img { width:100%; height:150px; object-fit:contain; border-radius:3px; }
+    .nophotobox { display:grid; place-items:center; height:150px; border:1px dashed var(--line); color:#5d6a76; font-size:.8rem; }
     #msg { min-height:1.4em; font-weight:600; margin:0; }
     #msg.bad { color:var(--red); } #msg.ok { color:var(--green); }
   </style>
@@ -35,8 +46,8 @@
   <header><strong>cardmarket card adder</strong></header>
   <main>
     <p id="msg" role="status"></p>
-    <section>
-      <h2>Add a card</h2>
+    <section id="formSection">
+      <h2 id="formTitle">Add a card</h2>
       <form id="cardForm">
         <div class="grid">
           <label>Card name<input id="name" required></label>
@@ -55,18 +66,18 @@
           <label>Back of card<input id="back" type="file" accept="image/*" required></label>
         </div>
         <h3>Parallels</h3>
-        <p class="hint">Each parallel needs a name and a photo of its front.</p>
+        <p class="hint">Each parallel needs a name and a front photo, or press No photo available.</p>
         <div id="parallels"></div>
         <button type="button" class="ghost" id="addParallel">Add parallel</button>
         <h3>Other notes</h3>
         <label>Notes<textarea id="notes"></textarea></label>
-        <p><button id="saveBtn">Add card</button></p>
+        <p><button id="saveBtn">Add card</button> <button type="button" class="ghost" id="cancelEdit" hidden>Cancel edit</button></p>
       </form>
     </section>
     <section><h2>Cards</h2><table id="cardsTable"></table></section>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-  <script src="config.js?v=3"></script>
-  <script src="admin.js?v=3"></script>
+  <script src="config.js?v=4"></script>
+  <script src="admin.js?v=4"></script>
 </body>
 </html>

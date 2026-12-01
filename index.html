@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>cardmarket admin</title>
+  <title>cardmarket card adder</title>
   <style>
     :root { --ink:#14202e; --bg:#f5f6f1; --card:#fff; --line:#dfe3dc; --green:#1b7a4a; --amber:#f0a22e; --red:#b3261e; }
     @media (prefers-color-scheme: dark) { :root { --ink:#eef1ec; --bg:#10171f; --card:#18212b; --line:#2b3744; } }
@@ -13,46 +13,57 @@
     main { max-width:960px; margin:24px auto; padding:0 16px; display:grid; gap:24px; }
     section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:20px; }
     h2 { margin:0 0 12px; font-size:1.15rem; }
-    form { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; align-items:end; }
+    h3 { margin:20px 0 8px; font-size:1rem; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; align-items:end; }
     label { display:grid; gap:4px; font-size:.85rem; font-weight:600; }
-    input, select { padding:9px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); font:inherit; }
+    input, select, textarea { padding:9px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); font:inherit; }
+    textarea { min-height:80px; resize:vertical; }
     button { padding:9px 14px; border:0; border-radius:6px; background:var(--amber); color:#1a1200; font-weight:600; cursor:pointer; }
+    button:disabled { opacity:.6; cursor:wait; }
+    button.ghost { background:transparent; color:var(--ink); border:1px solid var(--line); }
     button.del { background:transparent; color:var(--red); border:1px solid var(--red); padding:4px 10px; }
-    table { width:100%; border-collapse:collapse; margin-top:12px; font-size:.92rem; }
-    th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
-    #msg { min-height:1.4em; font-weight:600; }
+    .prow { display:grid; grid-template-columns:1fr 1fr auto; gap:12px; align-items:end; margin-bottom:10px; }
+    .hint { color:#5d6a76; font-size:.85rem; margin:0 0 8px; }
+    table { width:100%; border-collapse:collapse; font-size:.92rem; }
+    th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:middle; }
+    td img { width:44px; height:62px; object-fit:cover; border-radius:3px; }
+    #msg { min-height:1.4em; font-weight:600; margin:0; }
     #msg.bad { color:var(--red); } #msg.ok { color:var(--green); }
   </style>
 </head>
 <body>
-  <header><strong>cardmarket admin</strong></header>
+  <header><strong>cardmarket card adder</strong></header>
   <main>
     <p id="msg" role="status"></p>
     <section>
       <h2>Add a card</h2>
       <form id="cardForm">
-        <label>Player<input id="player" required></label>
-        <label>Year<input id="year" type="number" min="1860" max="2100" required></label>
-        <label>Set<input id="setName" required placeholder="Panini Prizm"></label>
-        <label>Sport
-          <select id="sport"><option>baseball</option><option>basketball</option><option>football</option><option>hockey</option><option>soccer</option></select>
-        </label>
-        <button>Add card</button>
-      </form>
-    </section>
-    <section>
-      <h2>Add a listing</h2>
-      <form id="listingForm">
-        <label>Card<select id="cardSelect" required></select></label>
-        <label>Seller<input id="seller" required placeholder="SlabKing"></label>
-        <label>Condition<input id="condition" required value="Raw - Near Mint"></label>
-        <label>Price ($)<input id="price" type="number" step="0.01" min="0.01" required></label>
-        <label>Qty<input id="qty" type="number" min="1" value="1" required></label>
-        <button>Add listing</button>
+        <div class="grid">
+          <label>Card name<input id="name" required></label>
+          <label>Card year<input id="year" type="number" min="1860" max="2100" required></label>
+          <label>Card number<input id="number" required placeholder="57 or RC-12"></label>
+          <label>Card set<input id="setName" required placeholder="Prizm"></label>
+          <label>Card subset<input id="subset" placeholder="Rookies (optional)"></label>
+          <label>Manufacturer<input id="manufacturer" required placeholder="Panini"></label>
+          <label>Sport
+            <select id="sport"><option>baseball</option><option>basketball</option><option>football</option><option>hockey</option><option>soccer</option></select>
+          </label>
+        </div>
+        <h3>Photos</h3>
+        <div class="grid">
+          <label>Front of card<input id="front" type="file" accept="image/*" required></label>
+          <label>Back of card<input id="back" type="file" accept="image/*" required></label>
+        </div>
+        <h3>Parallels</h3>
+        <p class="hint">Each parallel needs a name and a photo of its front.</p>
+        <div id="parallels"></div>
+        <button type="button" class="ghost" id="addParallel">Add parallel</button>
+        <h3>Other notes</h3>
+        <label>Notes<textarea id="notes"></textarea></label>
+        <p><button id="saveBtn">Add card</button></p>
       </form>
     </section>
     <section><h2>Cards</h2><table id="cardsTable"></table></section>
-    <section><h2>Latest listings</h2><table id="listingsTable"></table></section>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <script src="config.js"></script>

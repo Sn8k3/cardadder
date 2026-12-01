@@ -3,11 +3,6 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
 function say(text, bad) { const m = $('#msg'); m.textContent = text; m.className = bad ? 'bad' : 'ok'; }
-function showApp(on) {
-  $('#login').classList.toggle('hidden', on);
-  $('#app').classList.toggle('hidden', !on);
-  $('#logout').classList.toggle('hidden', !on);
-}
 
 async function refresh() {
   const cards = await sb.from('cards').select('id, player, year, set_name, sport').order('id', { ascending: false });
@@ -24,14 +19,6 @@ async function refresh() {
     ls.data.map(l => `<tr><td>${esc(l.cards.player)} ${l.cards.year}</td><td>${esc(l.sellers.name)}</td><td>${esc(l.condition)}</td>
       <td>$${Number(l.price).toFixed(2)}</td><td>${l.qty}</td><td><button class="del" data-del="listings:${l.id}">Delete</button></td></tr>`).join('');
 }
-
-$('#loginForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  const { error } = await sb.auth.signInWithPassword({ email: $('#email').value, password: $('#password').value });
-  if (error) return say(error.message, true);
-  say(''); showApp(true); refresh();
-});
-$('#logout').onclick = async () => { await sb.auth.signOut(); showApp(false); };
 
 $('#cardForm').addEventListener('submit', async e => {
   e.preventDefault();
@@ -61,4 +48,4 @@ document.addEventListener('click', async e => {
   error ? say(error.message, true) : (say('Deleted.'), refresh());
 });
 
-sb.auth.getSession().then(({ data }) => { if (data.session) { showApp(true); refresh(); } });
+refresh();
